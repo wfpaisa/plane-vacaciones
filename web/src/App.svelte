@@ -1,6 +1,10 @@
 <script lang="ts">
   import Offline from "./routes/Offline.svelte";
-  let offline = $state(!navigator.onLine || location.hash === "#/guardados");
+  const useSavedTrips = () => !navigator.onLine || location.hash === "#/guardados";
+  let offline = $state(useSavedTrips());
+  function syncConnection() {
+    offline = useSavedTrips();
+  }
   import AccountSettings from "./components/AccountSettings.svelte";
   import McpSettings from "./components/McpSettings.svelte";
   import Modal from "./components/Modal.svelte";
@@ -20,7 +24,8 @@
 
 </script>
 
-<svelte:window onoffline={() => offline = true} onhashchange={() => offline = !navigator.onLine || location.hash === "#/guardados"} />
+<svelte:window onoffline={syncConnection} ononline={syncConnection} onpageshow={syncConnection} onhashchange={syncConnection} />
+<svelte:document onvisibilitychange={() => { if (!document.hidden) syncConnection(); }} />
 {#if router.route.page === "shared"}
   <SharedTrip token={router.route.token} />
 {:else if !session.ready}

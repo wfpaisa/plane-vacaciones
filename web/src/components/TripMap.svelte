@@ -17,7 +17,8 @@
 
   import { dayColor, PLACE_CATEGORIES, TRANSPORTS } from "../lib/catalog";
   import { hasCoords } from "../lib/geo";
-  import { applyPalette, SATELLITE_ATTRIBUTION, SATELLITE_TILES, STYLE_URL, useSpanishNames } from "../lib/mapStyle";
+  import { SATELLITE_ATTRIBUTION, SATELLITE_TILES } from "../lib/mapTiles";
+  import { applyPalette, STYLE_URL, useSpanishNames } from "../lib/mapStyle";
   import type { Feature, FeatureCollection } from "geojson";
 
   import type { Leg } from "../lib/stops";
@@ -301,8 +302,18 @@
       onMapClick?.(e.lngLat.lat, e.lngLat.lng);
     });
 
+    // Al reabrir la app instalada, el navegador puede haber pausado el lienzo.
+    function resume() {
+      if (document.hidden) return;
+      m.resize();
+      m.triggerRepaint();
+    }
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
     map = m;
     return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
       ready = false;
       map = undefined;
       m.remove();

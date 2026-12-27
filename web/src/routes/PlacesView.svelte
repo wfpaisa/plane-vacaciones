@@ -23,7 +23,7 @@
   import type { Place } from "../lib/types";
   import TripCalendar from "../components/TripCalendar.svelte";
 
-  let unavailable = $state(false);
+  let unavailable = $state("");
 
   let { store }: { store: TripStore } = $props();
 
@@ -207,7 +207,7 @@
 
 <div class="places-view" class:unavailable>
   {#if unavailable}
-    <MapNotice retry={() => (unavailable = false)} />
+    <MapNotice reason={unavailable} retry={() => (unavailable = "")} />
   {:else}
     <div class="mobile-map-action">
       <button class="glass" onclick={() => map?.openFullscreen()}>
@@ -361,7 +361,7 @@
 
   {#if !unavailable}
     <div class="stage">
-      <TripMap onUnavailable={() => (unavailable = true)}
+      <TripMap onUnavailable={(reason) => (unavailable = reason)}
         bind:this={map}
         places={mapPlaces}
         {legs}

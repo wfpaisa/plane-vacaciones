@@ -20,7 +20,7 @@
   import type { TripStore } from "../lib/tripStore.svelte";
   import type { Stop, Transport } from "../lib/types";
 
-  let unavailable = $state(false);
+  let unavailable = $state("");
 
   let { store }: { store: TripStore } = $props();
 
@@ -109,7 +109,7 @@
 
 <div class="route-view" class:unavailable>
   {#if unavailable}
-    <MapNotice retry={() => (unavailable = false)} />
+    <MapNotice reason={unavailable} retry={() => (unavailable = "")} />
   {:else}
     <div class="mobile-map-action">
       <button class="glass" onclick={() => map?.openFullscreen()}>
@@ -218,7 +218,7 @@
 
   {#if !unavailable}
     <div class="stage">
-      <TripMap onUnavailable={() => (unavailable = true)}
+      <TripMap onUnavailable={(reason) => (unavailable = reason)}
         bind:this={map}
         places={store.places}
         {legs}

@@ -27,15 +27,18 @@ export default defineConfig({
       for (const item of Object.values(bundle)) {
         if (item.type === "chunk" && item.isEntry) include(item.fileName);
       }
-      const files = readdirSync(here("./dist"), { recursive: true, encoding: "utf8" })
+      const assets = readdirSync(here("./dist"), { recursive: true, encoding: "utf8" })
         .filter(path => /\.(js|mjs|css|woff2|png|webmanifest|svg)$/.test(path) && !path.startsWith("avatars/"))
+      const files = assets
         .filter(path => !path.startsWith("assets/") || shell.has(path) || path.endsWith(".woff2"))
         .map(path => "/" + path).sort();
+      const optional = assets.filter(path => path.startsWith("assets/") && /\.(m?js|css)$/.test(path))
+        .map(path => "/" + path).filter(path => !files.includes(path)).sort();
       files.push("/");
       const template = readFileSync(here("./sw.js"), "utf8");
-      const hash = createHash("sha256").update(template);
+      const hash = createHash("sha256").update(template).update(JSON.stringify(optional));
       for (const file of files) hash.update(file).update(readFileSync(here("./dist" + (file === "/" ? "/index.html" : file))));
-      writeFileSync(here("./dist/sw.js"), template.replace("__FILES__", JSON.stringify(files)).replace("__VERSION__", hash.digest("hex")));
+      writeFileSync(here("./dist/sw.js"), template.replace("__FILES__", JSON.stringify(files)).replace("__OPTIONAL__", JSON.stringify(optional)).replace("__VERSION__", hash.digest("hex")));
     },
   }],
   resolve: { alias: { "@": here("./src") } },

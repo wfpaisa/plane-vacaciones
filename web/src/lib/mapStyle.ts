@@ -15,9 +15,6 @@ setWorkerUrl(workerUrl);
 
 export const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
-export const SATELLITE_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-export const SATELLITE_ATTRIBUTION = "Imágenes &copy; Esri";
-
 type PaintName = Parameters<MapGL["setPaintProperty"]>[1];
 type Paint = Partial<Record<PaintName, string>>;
 type Palette = Record<string, Paint>;

@@ -4,26 +4,41 @@
   import { mapFullscreen } from "../lib/mapFullscreen";
   import { pb } from "../lib/pb";
   import { loadGoogleMaps } from "../lib/googleMaps";
+  import type BasicTripMap from "./BasicTripMap.svelte";
   import type GoogleTripMap from "./GoogleTripMap.svelte";
   import type TripMap from "./TripMap.svelte";
 
   let { standalone = false, onUnavailable, ...props }: ComponentProps<typeof TripMap> & {
     standalone?: boolean;
-    onUnavailable?: () => void;
+    onUnavailable?: (reason: string) => void;
   } = $props();
   let Current = $state.raw<typeof TripMap>();
   let Google = $state.raw<typeof GoogleTripMap>();
+  let Basic = $state.raw<typeof BasicTripMap>();
+  let disposed = false;
   let failed = $state(false);
   let timer: ReturnType<typeof setTimeout>;
   function ready() { clearTimeout(timer); }
-  function fail() {
-    if (failed) return;
+  function fail(reason: string) {
+    if (failed || disposed) return;
     ready();
     failed = true;
     if (fullscreen) void setFull(false);
-    onUnavailable?.();
+    onUnavailable?.(reason);
   }
-  let provider = $state<"loading" | "google" | "current">("loading");
+  async function basic() {
+    if (disposed || failed || provider === "basic") return;
+    provider = "basic";
+    clearTimeout(timer);
+    timer = setTimeout(() => fail("El mapa satelital tardó demasiado en responder."), 20000);
+    try {
+      const module = await import("./BasicTripMap.svelte");
+      if (!disposed) Basic = module.default;
+    } catch {
+      fail("No se descargó el módulo del mapa. Cierra y vuelve a abrir la app.");
+    }
+  }
+  let provider = $state<"loading" | "google" | "current" | "basic">("loading");
   let mobile = $state(window.matchMedia("(max-width: 60rem)").matches);
   let fullscreen = $state(false);
   let toggle: HTMLButtonElement | undefined = $state();
@@ -65,16 +80,15 @@
     return () => query.removeEventListener("change", change);
   });
   onMount(() => {
-    let disposed = false;
     const fallback = async () => {
-      if (disposed || failed || provider === "current") return;
+      if (disposed || failed || provider === "current" || provider === "basic") return;
       provider = "current";
       clearTimeout(timer);
-      timer = setTimeout(fail, 12000);
+      timer = setTimeout(basic, 12000);
       try {
         const module = await import("./TripMap.svelte");
         if (!disposed) Current = module.default;
-      } catch { if (!disposed) fail(); }
+      } catch { void basic(); }
     };
     if (!standalone) window.addEventListener("vacaciones-google-error", fallback);
     timer = setTimeout(fallback, 8000);
@@ -103,15 +117,22 @@
 
 <div class="provider-map" class:fullscreen use:mapFullscreen={fullscreen} role={fullscreen ? "dialog" : undefined} aria-modal={fullscreen ? true : undefined} aria-label={fullscreen ? "Mapa a pantalla completa" : undefined}>
   {#if !failed}
-    <svelte:boundary onerror={() => queueMicrotask(fail)}>
+    {#key provider}
+    <svelte:boundary onerror={() => queueMicrotask(() => {
+      if (provider === "basic") fail("El navegador no pudo iniciar el mapa satelital.");
+      else void basic();
+    })}>
       {#if provider === "google" && Google}
         <Google {...mapProps} onReady={ready} />
       {:else if provider === "current" && Current}
-        <Current {...mapProps} onReady={ready} onFailure={fail} />
+        <Current {...mapProps} onReady={ready} onFailure={basic} />
+      {:else if provider === "basic" && Basic}
+        <Basic {...mapProps} onReady={ready} onFailure={() => fail("No se recibieron imágenes del mapa. Prueba otra red.")} />
       {:else}
         <div class="loading" role="status">Cargando mapa…</div>
       {/if}
     </svelte:boundary>
+    {/key}
   {/if}
   {#if mobile && canExpand && fullscreen}
     <button class="map-toggle glass" class:back={fullscreen} bind:this={toggle} aria-expanded={fullscreen} onclick={() => setFull(!fullscreen)}>

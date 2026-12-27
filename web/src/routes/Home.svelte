@@ -19,7 +19,7 @@
   import { toast } from "../lib/toast.svelte";
   import type { Stop, Traveler, Trip, TripDraft } from "../lib/types";
 
-  let unavailable = $state(false);
+  let unavailable = $state("");
 
   let trips = $state<Trip[]>([]);
   let travelers = $state<Traveler[]>([]);
@@ -111,7 +111,7 @@
 
 {#if !unavailable}
   <div class="stage" aria-hidden="true">
-    <TripMap onUnavailable={() => (unavailable = true)}
+    <TripMap onUnavailable={(reason) => (unavailable = reason)}
       places={[]}
       legs={currentLegs}
       center={null}
@@ -136,7 +136,7 @@
     </div>
   </header>
 
-  {#if unavailable}<MapNotice retry={() => (unavailable = false)} />{/if}
+  {#if unavailable}<MapNotice reason={unavailable} retry={() => (unavailable = "")} />{/if}
   {#if loadError}
     <div class="load-error card" role="alert">
       {loadError} <button class="btn sm" onclick={load}>Reintentar</button>

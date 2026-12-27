@@ -21,7 +21,7 @@
   import type { Place, Stop, Traveler, Trip } from "../lib/types";
   import { tripPath } from "../lib/router.svelte";
 
-  let unavailable = $state(false);
+  let unavailable = $state("");
 
   let { token }: { token: string } = $props();
   type Shared = { trip: Trip; stops: Stop[]; travelers: Traveler[]; places: Place[] };
@@ -193,10 +193,10 @@
 
     <div class="layout" class:unavailable class:full role={full ? "dialog" : undefined} aria-modal={full ? true : undefined} aria-label={full ? "Mapa a pantalla completa" : undefined}>
       {#if unavailable}
-        <MapNotice retry={() => (unavailable = false)} />
+        <MapNotice reason={unavailable} retry={() => (unavailable = "")} />
       {:else}
         <div class="map card">
-          <TripMap standalone onUnavailable={() => { unavailable = true; if (full) void setFull(false); }}
+          <TripMap standalone onUnavailable={(reason) => { unavailable = reason; if (full) void setFull(false); }}
             places={data.places}
             {legs}
             {center}
