@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import Download from "../components/Download.svelte";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
 
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
@@ -19,7 +19,7 @@
   import { type Section, tripPath } from "../lib/router.svelte";
   import { toast } from "../lib/toast.svelte";
   import { schedule, sortStops } from "../lib/stops";
-  import { TripStore } from "../lib/tripStore.svelte";
+  import { TripStore, type Dataset } from "../lib/tripStore.svelte";
   import type { Trip, TripDraft } from "../lib/types";
   import ExpensesView from "./ExpensesView.svelte";
   import ChecklistView from "./ChecklistView.svelte";
@@ -32,7 +32,25 @@
 
   // svelte-ignore state_referenced_locally
   const store = new TripStore(id);
-  store.load();
+  const needs: Record<Section, Dataset[]> = {
+    resumen: ["stops", "travelers", "places", "expenses"],
+    ruta: ["stops", "places", "expenses"],
+    lugares: ["stops", "places"],
+    gastos: ["stops", "travelers", "places", "expenses"],
+    checklist: ["travelers", "checklist"],
+    familia: ["travelers", "expenses"],
+  };
+  const headerErrors = $derived((["stops", "travelers"] as Dataset[]).filter(
+    key => !needs[section].includes(key) && store.status[key] === "error",
+  ));
+  const failed = $derived(needs[section].filter(k => store.status[k] === "error"));
+  const ready = $derived(needs[section].every(k => store.status[k] === "ready"));
+  void store.load();
+  $effect(() => {
+    const keys = new Set<Dataset>(["stops", "travelers", ...needs[section]]);
+    if (section === "familia") keys.add("documents");
+    untrack(() => keys.forEach(key => void store.ensure(key)));
+  });
   onMount(() => onStore(store));
   onDestroy(() => { onStore(null); store.destroy(); });
 
@@ -45,6 +63,7 @@
     { key: "familia", label: "Viajeros", icon: "user-group" },
   ];
 
+  let expanded = $state(false);
   let editing = $state(false);
   let sharing = $state(false);
   let busy = $state(false);
@@ -126,6 +145,7 @@
     <Icon name="compass-01" size={40} />
     <h2>No encontramos este viaje</h2>
     <p class="muted">{store.error || "Es posible que el viaje se haya borrado."}</p>
+    {#if store.error}<button class="btn" onclick={() => store.load()}>Reintentar</button>{/if}
     <a class="btn" href="#/">Volver a los viajes</a>
     <a class="btn" href="#/guardados">Ver copias guardadas</a>
   </div>
@@ -133,7 +153,7 @@
   {#if !ownMap}
     <div class="stage" aria-hidden="true">
       <TripMap
-        places={store.places}
+        places={[]}
         {legs}
         center={trip.lat || trip.lng ? { lat: trip.lat, lng: trip.lng } : null}
         interactive={false}
@@ -145,9 +165,12 @@
   {/if}
 
   <div class="trip" class:full={ownMap}>
-    <header class="head">
+    <header class="head" class:expanded>
       <div class="info">
         <nav class="crumbs" aria-label="Ruta de navegación"><a href="#/">Viajes</a><span>/</span><span>{trip.destination || "Viaje"}</span></nav>
+        <button class="details btn sm" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
+          {expanded ? "Cerrar" : "Detalles"} <Icon name={expanded ? "arrow-up-01" : "arrow-down-01"} />
+        </button>
         <h1>{trip.name}</h1>
         <p class="meta">
           {#if route.length || trip.origin}
@@ -166,8 +189,9 @@
 
       <nav class="tabs glass" aria-label="Secciones del viaje">
         {#each TABS as t (t.key)}
-          <a href={tripPath(id, t.key)} class="tab" aria-current={section === t.key ? "page" : undefined}>
-            <span>{t.label}</span>
+          <a href={tripPath(id, t.key)} class="tab" aria-label={t.label} aria-current={section === t.key ? "page" : undefined}>
+            <span class="long">{t.label}</span>
+            <span class="short">{t.key === "lugares" ? "Lugares" : t.key === "checklist" ? "Checklist" : t.label}</span>
           </a>
         {/each}
       </nav>
@@ -180,36 +204,52 @@
         <button class="btn icon round" aria-label="Compartir en solo lectura" title="Compartir" onclick={() => (sharing = true)}>
           <Icon name="share-08" />
         </button>
-        <button class="btn icon round" aria-label="Ajustes del viaje" title="Ajustes" onclick={() => (editing = true)}>
+        <button class="btn icon round" disabled={store.status.stops !== "ready"} aria-label="Ajustes del viaje" title="Ajustes" onclick={() => (editing = true)}>
           <Icon name="settings-02" />
         </button>
       </div>
     </header>
 
     <div class="content">
-      {#if section === "resumen"}<Download {store} />{/if}
-      {#if empty && section === "resumen"}
-        <div class="ai-empty card">
-          <Icon name="ai-magic" size={22} />
-          <div>
-            <strong>Este viaje está vacío</strong>
-            <p class="muted">Conecte un agente IA por MCP para que proponga la ruta, los lugares, los gastos y el checklist. Los cambios aparecen aquí a medida que los guarda.</p>
-          </div>
-          <button class="btn primary sm" onclick={() => openMcpPanel(trip)}>Conectar agente IA</button>
+      {#if headerErrors.length}
+        <div class="card notice" role="alert">
+          Faltan datos de {headerErrors.map(k => store.label(k)).join(", ")} en la cabecera.
+          <button class="btn sm" onclick={() => headerErrors.forEach(k => void store.ensure(k))}>Reintentar</button>
         </div>
       {/if}
-      {#if section === "ruta"}
-        <RouteView {store} />
-      {:else if section === "lugares"}
-        <PlacesView {store} />
-      {:else if section === "gastos"}
-        <ExpensesView {store} />
-      {:else if section === "checklist"}
-        <ChecklistView {store} />
-      {:else if section === "familia"}
-        <FamilyView {store} />
+      {#if store.liveError}<p role="status" class="card notice">Sin actualizaciones en vivo. Recarga la página para volver a conectar.</p>{/if}
+      {#if failed.length}
+        <div class="card notice" role="alert">
+          No se pudieron cargar los datos de {failed.map(k => store.label(k)).join(", ")}.
+          <button class="btn" onclick={() => failed.forEach(k => void store.ensure(k))}>Reintentar</button>
+        </div>
+      {:else if !ready}
+        <p class="card notice" role="status">Cargando sección…</p>
       {:else}
-        <OverviewView {store} />
+        {#if section === "resumen"}<Download {store} />{/if}
+        {#if empty && section === "resumen"}
+          <div class="ai-empty card">
+            <Icon name="ai-magic" size={22} />
+            <div>
+              <strong>Este viaje está vacío</strong>
+              <p class="muted">Conecte un agente IA por MCP para que proponga la ruta, los lugares, los gastos y el checklist. Los cambios aparecen aquí a medida que los guarda.</p>
+            </div>
+            <button class="btn primary sm" onclick={() => openMcpPanel(trip)}>Conectar agente IA</button>
+          </div>
+        {/if}
+        {#if section === "ruta"}
+          <RouteView {store} />
+        {:else if section === "lugares"}
+          <PlacesView {store} />
+        {:else if section === "gastos"}
+          <ExpensesView {store} />
+        {:else if section === "checklist"}
+          <ChecklistView {store} />
+        {:else if section === "familia"}
+          <FamilyView {store} />
+        {:else}
+          <OverviewView {store} />
+        {/if}
       {/if}
     </div>
   </div>
@@ -255,6 +295,7 @@
 {/if}
 
 <style>
+  .notice { padding: 1rem; pointer-events: auto; margin-bottom: .75rem; }
   .duplicate-action { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
   .duplicate-action p { font-size: .8125rem; }
   .duplicate-form { display: flex; flex-direction: column; gap: 1rem; }
@@ -392,6 +433,7 @@
 
   /* Las secciones, como «Explore · Plan · History». */
   .tabs {
+    min-width: 0;
     display: flex;
     gap: 0.25rem;
     padding: 0.3rem;
@@ -490,9 +532,9 @@
   }
 
 
-  @media (max-width: 72rem) {
+  @media (max-width: 80rem) {
     .head {
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
     .tabs {
       grid-column: 1 / -1;
@@ -508,13 +550,31 @@
     }
   }
 
-  @media (max-width: 40rem) {
-    .head {
-      grid-template-columns: 1fr;
+  .short, .details { display: none; }
+  .info { overflow-wrap: anywhere; }
+  @media (max-width: 60rem) {
+    .head { grid-template-columns: minmax(0, 1fr); gap: .625rem; padding-bottom: .875rem; }
+    .details { display: inline-flex; float: right; margin-left: .375rem; }
+    .head:not(.expanded) :is(.side, .route, .route + .sep, .crumbs span) { display: none; }
+    .side { justify-content: flex-start; flex-wrap: wrap; }
+    .faces { flex-wrap: wrap; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      border-radius: var(--r);
+      gap: .125rem;
     }
-    .side {
-      justify-content: flex-start;
-      flex-wrap: wrap;
+    .tab {
+      height: auto;
+      min-height: 2.5rem;
+      justify-content: center;
+      padding: .25rem;
+      font-size: .8125rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
+    .long { display: none; }
+    .short { display: inline; }
   }
 </style>

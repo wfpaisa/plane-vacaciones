@@ -8,7 +8,7 @@
     "pocketbase:get": "bun run scripts/get-pocketbase.ts",
     "env:init": "cp -n .env.example .env || true",
     "dev": "bun run scripts/dev.ts",
-    "build": "bunx --bun vite build --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
     "start": "bun run scripts/start.ts",
     "demo": "bun run scripts/demo.ts",
     "typecheck": "svelte-check --tsconfig ./web/tsconfig.json --threshold error"

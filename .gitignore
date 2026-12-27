@@ -5,3 +5,6 @@ pb/pb_public
 web/dist
 .env
 .env.production
+
+# Configuración privada de Codex
+/.codex/config.toml

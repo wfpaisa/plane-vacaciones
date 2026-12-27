@@ -4,10 +4,12 @@
   lugar buscándolo o tocando el mapa.
 -->
 <script lang="ts">
+  import { placesByDay } from "../lib/placesByDay";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
   import PlaceForm from "../components/PlaceForm.svelte";
   import PlaceSearch from "../components/PlaceSearch.svelte";
+  import MapNotice from "../components/MapNotice.svelte";
   import TripMap from "../components/ProviderMap.svelte";
 
   let map: { openFullscreen(): void } | undefined = $state();
@@ -21,8 +23,11 @@
   import type { Place } from "../lib/types";
   import TripCalendar from "../components/TripCalendar.svelte";
 
+  let unavailable = $state(false);
+
   let { store }: { store: TripStore } = $props();
 
+  const byDay = $derived(placesByDay(store.places));
   const trip = $derived(store.trip!);
   const days = $derived(tripLength(trip.start_date, trip.end_date));
   const lastDay = $derived(Math.max(days, ...store.places.map((p) => p.day)));
@@ -53,7 +58,7 @@
   }
   const dayCounts = $derived.by(() => {
     const counts: Record<number, number> = {};
-    for (const place of store.places) counts[place.day] = (counts[place.day] ?? 0) + 1;
+    for (const [day, items] of byDay) counts[day] = items.length;
     return counts;
   });
   let selected = $state<string | null>(null);
@@ -68,9 +73,8 @@
 
   const groups = $derived(
     [0, ...dayRange].map((d) => {
-      const items = store.places
-        .filter((p) => p.day === d && (d !== 0 || !city || p.stop === city))
-        .sort((a, b) => a.position - b.position || a.created.localeCompare(b.created));
+      const list = byDay.get(d) ?? [];
+      const items = d === 0 && city ? list.filter(p => p.stop === city) : list;
       let km = 0;
       const pts = items.filter(hasCoords);
       for (let i = 1; i < pts.length; i++) km += distanceKm(pts[i - 1], pts[i]);
@@ -201,16 +205,20 @@
   }
 </script>
 
-<div class="places-view">
-  <div class="mobile-map-action">
-    <button class="glass" onclick={() => map?.openFullscreen()}>
-      <Icon name="arrow-expand-01" size={18} /> Ver mapa completo
-    </button>
-  </div>
+<div class="places-view" class:unavailable>
+  {#if unavailable}
+    <MapNotice retry={() => (unavailable = false)} />
+  {:else}
+    <div class="mobile-map-action">
+      <button class="glass" onclick={() => map?.openFullscreen()}>
+        <Icon name="arrow-expand-01" size={18} /> Ver mapa completo
+      </button>
+    </div>
+  {/if}
   <aside class="plan glass">
     <div class="tools">
       <PlaceSearch bind:value={query} {near} placeholder="Agregar un lugar: playa, museo, hotel…" onPick={openNew} />
-      <p class="hint"><Icon name="information-circle" /> También puede hacer clic en el mapa para marcar un punto.</p>
+      {#if !unavailable}<p class="hint"><Icon name="information-circle" /> También puede hacer clic en el mapa para marcar un punto.</p>{/if}
       <div class="filter-selectors" class:single={!multi}>
         {#if multi}
           <label class="city-picker">
@@ -351,26 +359,28 @@
     </div>
   </aside>
 
-  <div class="stage">
-    <TripMap
-      bind:this={map}
-      places={mapPlaces}
-      {legs}
-      {center}
-      days={filter === null ? null : [filter]}
-      focusStop={city}
-      {selected}
-      {preview}
-      onSelect={(id) => (selected = id)}
-      onMapClick={mapClick}
-      inset={{ top: 190, right: 60, bottom: 110, left: 470 }}
-    />
-    <div class="legend glass">
-      {#each Object.values(PLACE_CATEGORIES).slice(0, 7) as c (c.label)}
-        <span style="--c: {c.color}"><i></i>{c.label}</span>
-      {/each}
+  {#if !unavailable}
+    <div class="stage">
+      <TripMap onUnavailable={() => (unavailable = true)}
+        bind:this={map}
+        places={mapPlaces}
+        {legs}
+        {center}
+        days={filter === null ? null : [filter]}
+        focusStop={city}
+        {selected}
+        {preview}
+        onSelect={(id) => (selected = id)}
+        onMapClick={mapClick}
+        inset={{ top: 190, right: 60, bottom: 110, left: 470 }}
+      />
+      <div class="legend glass">
+        {#each Object.values(PLACE_CATEGORIES).slice(0, 7) as c (c.label)}
+          <span style="--c: {c.color}"><i></i>{c.label}</span>
+        {/each}
+      </div>
     </div>
-  </div>
+  {/if}
 </div>
 
 <Modal open={!!form} onClose={close} title={form?.id ? "Editar lugar" : "Agregar al plan"} eyebrow={trip.name}>
@@ -390,6 +400,15 @@
 </Modal>
 
 <style>
+  .places-view.unavailable {
+    display: flex;
+    flex-direction: column;
+    max-width: 52rem;
+    margin-inline: auto;
+    padding-top: 0;
+  }
+  .unavailable .plan { width: 100%; min-height: 0; }
+
   .mobile-map-action { display: none; }
   @media (max-width: 60rem) {
     .mobile-map-action { position: relative; z-index: 3; display: flex; justify-content: flex-end; margin-bottom: .75rem; pointer-events: auto; }
@@ -725,7 +744,7 @@
   @media (max-width: 60rem) {
     .places-view {
       height: auto;
-      padding-top: 45dvh;
+      padding-top: 30dvh;
     }
     .plan {
       width: 100%;

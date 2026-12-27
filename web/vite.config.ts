@@ -13,9 +13,23 @@ export default defineConfig({
   plugins: [svelte(), {
     name: "vacaciones-offline",
     apply: "build",
-    writeBundle() {
+    writeBundle(_, bundle) {
+      // Precargar solo las dependencias estáticas de la entrada. Los mapas requieren red.
+      const shell = new Set<string>();
+      function include(name: string) {
+        if (shell.has(name)) return;
+        shell.add(name);
+        const chunk = bundle[name];
+        if (chunk?.type !== "chunk") return;
+        chunk.imports.forEach(include);
+        chunk.viteMetadata?.importedCss.forEach(file => shell.add(file));
+      }
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk" && item.isEntry) include(item.fileName);
+      }
       const files = readdirSync(here("./dist"), { recursive: true, encoding: "utf8" })
         .filter(path => /\.(js|mjs|css|woff2|png|webmanifest|svg)$/.test(path) && !path.startsWith("avatars/"))
+        .filter(path => !path.startsWith("assets/") || shell.has(path) || path.endsWith(".woff2"))
         .map(path => "/" + path).sort();
       files.push("/");
       const template = readFileSync(here("./sw.js"), "utf8");

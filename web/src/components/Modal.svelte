@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import { portal } from "../lib/portal";
+  import ToastLayer from "./ToastLayer.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -26,19 +26,25 @@
     footer?: Snippet;
   } = $props();
 
-  $effect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+  function present(dialog: HTMLDialogElement) {
+    const trigger = document.activeElement;
+    dialog.showModal();
+    const field = dialog.querySelector<HTMLElement>("[autofocus]") ??
+      dialog.querySelector<HTMLElement>("input:not([type=hidden], [disabled], [type=file], .sr-only), textarea, select");
+    field?.focus({ preventScroll: true });
+    return {
+      destroy() {
+        dialog.close();
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+      },
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  }
 </script>
 
 {#if open}
-  <div use:portal class="layer" role="dialog" aria-modal="true" aria-label={title}>
-    <button type="button" class="backdrop" aria-label="Cerrar" onclick={onClose}></button>
+  <dialog use:present class="layer" aria-label={title} oncancel={(event) => { event.preventDefault(); onClose(); }}>
+    <ToastLayer />
+    <button type="button" class="backdrop" tabindex="-1" aria-label="Cerrar" onclick={onClose}></button>
     <div class="sheet" style="max-width: {width}">
       <header>
         <div>
@@ -56,11 +62,23 @@
         <footer>{@render footer()}</footer>
       {/if}
     </div>
-  </div>
+  </dialog>
 {/if}
 
 <style>
+  :global(body:has(dialog[open])) { overflow: hidden; }
+  .layer::backdrop { background: transparent; }
   .layer {
+    background: transparent;
+    pointer-events: auto;
+    border: 0;
+    color: inherit;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    grid-template-columns: minmax(0, 1fr);
     position: fixed;
     inset: 0;
     z-index: 1000;

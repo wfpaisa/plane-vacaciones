@@ -3,7 +3,7 @@
  * ruta, lugares por día y gastos. Se entra con la cuenta de la familia de
  * `.env` y PocketBase tiene que estar corriendo (`bun run dev`).
  *
- * Si el viaje ya existe, se borra y se vuelve a crear.
+ * El viaje anterior se conserva hasta completar la nueva copia.
  */
 import PocketBase from "pocketbase";
 
@@ -14,6 +14,18 @@ const START = "2027-10-14";
 
 const pb = new PocketBase(`http://127.0.0.1:${PB_PORT}`);
 pb.autoCancellation(false);
+// Las escrituras son secuenciales. Solo repetimos solicitudes rechazadas por cuota.
+pb.beforeSend = (url, options) => ({
+  url, options: { ...options, fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+    await Bun.sleep(180);
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(input, init);
+      if (response.status !== 429 || attempt >= 5) return response;
+      await response.body?.cancel();
+      await Bun.sleep(1000 * Math.max(Number(response.headers.get("Retry-After")) || 0, 2 ** attempt));
+    }
+  } },
+});
 
 const user = process.env.ADMIN_USER;
 const password = process.env.ADMIN_PASSWORD;
@@ -35,10 +47,10 @@ const day = (n: number) => date(n - 1);
 // ── Viaje ──────────────────────────────────────────────────────────────
 
 const old = await pb.collection("trips").getFullList({ filter: pb.filter("name = {:n}", { n: NAME }) });
-for (const t of old) await pb.collection("trips").delete(t.id);
+
 
 const trip = await pb.collection("trips").create({
-  name: NAME,
+  name: NAME + " (en preparación)",
   destination: "Madrid, Comunidad de Madrid, España",
   lat: 40.4168,
   lng: -3.7038,
@@ -378,6 +390,9 @@ for (const [title, category, amount, d, status, paidBy, city, split = [], notes 
     notes,
   });
 }
+
+await pb.collection("trips").update(trip.id, { name: NAME });
+for (const t of old) await pb.collection("trips").delete(t.id);
 
 const total = expenses.reduce((a, e) => a + e[2], 0);
 console.log(

@@ -100,6 +100,7 @@
       e.preventDefault();
       pick(results[active]);
     } else if (e.key === "Escape") {
+      e.preventDefault();
       open = false;
     }
   }

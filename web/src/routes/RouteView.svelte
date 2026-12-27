@@ -6,6 +6,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import PlaceSearch from "../components/PlaceSearch.svelte";
+  import MapNotice from "../components/MapNotice.svelte";
   import TripMap from "../components/ProviderMap.svelte";
 
   let map: { openFullscreen(): void } | undefined = $state();
@@ -18,6 +19,8 @@
   import { toast } from "../lib/toast.svelte";
   import type { TripStore } from "../lib/tripStore.svelte";
   import type { Stop, Transport } from "../lib/types";
+
+  let unavailable = $state(false);
 
   let { store }: { store: TripStore } = $props();
 
@@ -104,12 +107,16 @@
   }
 </script>
 
-<div class="route-view">
-  <div class="mobile-map-action">
-    <button class="glass" onclick={() => map?.openFullscreen()}>
-      <Icon name="arrow-expand-01" size={18} /> Ver mapa completo
-    </button>
-  </div>
+<div class="route-view" class:unavailable>
+  {#if unavailable}
+    <MapNotice retry={() => (unavailable = false)} />
+  {:else}
+    <div class="mobile-map-action">
+      <button class="glass" onclick={() => map?.openFullscreen()}>
+        <Icon name="arrow-expand-01" size={18} /> Ver mapa completo
+      </button>
+    </div>
+  {/if}
   <section class="panel glass">
     <header class="summary">
       <div><strong>{legs.length}</strong><span>{legs.length === 1 ? "ciudad" : "ciudades"}</span></div>
@@ -209,29 +216,40 @@
     </div>
   </section>
 
-  <div class="stage">
-    <TripMap
-      bind:this={map}
-      places={store.places}
-      {legs}
-      showPlaces={false}
-      focusStop={focus}
-      center={trip.lat || trip.lng ? { lat: trip.lat, lng: trip.lng } : null}
-      onSelectStop={(id) => (focus = focus === id ? null : id)}
-      inset={{ top: 190, right: 60, bottom: 110, left: 520 }}
-    />
-    {#if usedTransports.length}
-      <div class="legend glass" aria-label="Colores de los trayectos">
-        {#each usedTransports as k (k)}
-          {@const t = TRANSPORTS[k]}
-          <span style="--c: {t.color}"><i class:dashed={k === "avion" || k === "barco"}></i>{t.label}</span>
-        {/each}
-      </div>
-    {/if}
-  </div>
+  {#if !unavailable}
+    <div class="stage">
+      <TripMap onUnavailable={() => (unavailable = true)}
+        bind:this={map}
+        places={store.places}
+        {legs}
+        showPlaces={false}
+        focusStop={focus}
+        center={trip.lat || trip.lng ? { lat: trip.lat, lng: trip.lng } : null}
+        onSelectStop={(id) => (focus = focus === id ? null : id)}
+        inset={{ top: 190, right: 60, bottom: 110, left: 520 }}
+      />
+      {#if usedTransports.length}
+        <div class="legend glass" aria-label="Colores de los trayectos">
+          {#each usedTransports as k (k)}
+            {@const t = TRANSPORTS[k]}
+            <span style="--c: {t.color}"><i class:dashed={k === "avion" || k === "barco"}></i>{t.label}</span>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
+  .route-view.unavailable {
+    display: flex;
+    flex-direction: column;
+    max-width: 52rem;
+    margin-inline: auto;
+    padding-top: 0;
+  }
+  .unavailable .panel { width: 100%; min-height: 0; }
+
   .mobile-map-action { display: none; }
   @media (max-width: 60rem) {
     .mobile-map-action { position: relative; z-index: 3; display: flex; justify-content: flex-end; margin-bottom: .75rem; pointer-events: auto; }
@@ -545,7 +563,7 @@
     }
     .route-view {
       height: auto;
-      padding-top: 45dvh;
+      padding-top: 30dvh;
     }
     .panel {
       width: 100%;

@@ -4,10 +4,25 @@
   import { mapFullscreen } from "../lib/mapFullscreen";
   import { pb } from "../lib/pb";
   import { loadGoogleMaps } from "../lib/googleMaps";
-  import GoogleTripMap from "./GoogleTripMap.svelte";
-  import TripMap from "./TripMap.svelte";
+  import type GoogleTripMap from "./GoogleTripMap.svelte";
+  import type TripMap from "./TripMap.svelte";
 
-  let props: ComponentProps<typeof TripMap> = $props();
+  let { standalone = false, onUnavailable, ...props }: ComponentProps<typeof TripMap> & {
+    standalone?: boolean;
+    onUnavailable?: () => void;
+  } = $props();
+  let Current = $state.raw<typeof TripMap>();
+  let Google = $state.raw<typeof GoogleTripMap>();
+  let failed = $state(false);
+  let timer: ReturnType<typeof setTimeout>;
+  function ready() { clearTimeout(timer); }
+  function fail() {
+    if (failed) return;
+    ready();
+    failed = true;
+    if (fullscreen) void setFull(false);
+    onUnavailable?.();
+  }
   let provider = $state<"loading" | "google" | "current">("loading");
   let mobile = $state(window.matchMedia("(max-width: 60rem)").matches);
   let fullscreen = $state(false);
@@ -15,8 +30,8 @@
   const canExpand = $derived(props.interactive !== false && props.controls !== false);
   const mapProps = $derived({
     ...props,
-    controls: mobile ? fullscreen && props.controls !== false : props.controls,
-    ...(mobile ? { inset: fullscreen ? { top: 80, right: 24, bottom: 100, left: 24 } : { top: 190, right: 24, bottom: Math.round(window.innerHeight * .4), left: 24 } } : {}),
+    controls: mobile && !standalone ? fullscreen && props.controls !== false : props.controls,
+    ...(mobile && !standalone ? { inset: fullscreen ? { top: 80, right: 24, bottom: 100, left: 24 } : { top: 190, right: 24, bottom: Math.round(window.innerHeight * .4), left: 24 } } : {}),
     ...(props.onMapClick ? { onMapClick: (lat: number, lng: number) => { if (fullscreen) void setFull(false); props.onMapClick?.(lat, lng); } } : {}),
   });
   let returnFocus: HTMLElement | null = null;
@@ -51,30 +66,52 @@
   });
   onMount(() => {
     let disposed = false;
-    const fallback = () => { if (!disposed) provider = "current"; };
-    window.addEventListener("vacaciones-google-error", fallback);
+    const fallback = async () => {
+      if (disposed || failed || provider === "current") return;
+      provider = "current";
+      clearTimeout(timer);
+      timer = setTimeout(fail, 12000);
+      try {
+        const module = await import("./TripMap.svelte");
+        if (!disposed) Current = module.default;
+      } catch { if (!disposed) fail(); }
+    };
+    if (!standalone) window.addEventListener("vacaciones-google-error", fallback);
+    timer = setTimeout(fallback, 8000);
     void (async () => {
+      if (standalone) return fallback();
       try {
         const reservation = await pb.send<{ provider: string; key?: string }>("/api/vacaciones/google/map", { method: "POST" });
-        if (disposed) return;
+        if (disposed || provider !== "loading") return;
         if (reservation.provider !== "google" || !reservation.key) return fallback();
-        await loadGoogleMaps(reservation.key);
-        if (!disposed) provider = "google";
-      } catch { fallback(); }
+        const [module] = await Promise.all([import("./GoogleTripMap.svelte"), loadGoogleMaps(reservation.key)]);
+        if (!disposed && provider === "loading") {
+          Google = module.default;
+          provider = "google";
+        }
+      } catch { void fallback(); }
     })();
-    return () => { disposed = true; window.removeEventListener("vacaciones-google-error", fallback); };
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      window.removeEventListener("vacaciones-google-error", fallback);
+    };
   });
 </script>
 
 <svelte:window onkeydown={(event) => { if (fullscreen && event.key === "Escape") { event.preventDefault(); void setFull(false); } }} />
 
 <div class="provider-map" class:fullscreen use:mapFullscreen={fullscreen} role={fullscreen ? "dialog" : undefined} aria-modal={fullscreen ? true : undefined} aria-label={fullscreen ? "Mapa a pantalla completa" : undefined}>
-  {#if provider === "google"}
-    <GoogleTripMap {...mapProps} />
-  {:else if provider === "current"}
-    <TripMap {...mapProps} />
-  {:else}
-    <div class="loading" role="status">Cargando mapa…</div>
+  {#if !failed}
+    <svelte:boundary onerror={() => queueMicrotask(fail)}>
+      {#if provider === "google" && Google}
+        <Google {...mapProps} onReady={ready} />
+      {:else if provider === "current" && Current}
+        <Current {...mapProps} onReady={ready} onFailure={fail} />
+      {:else}
+        <div class="loading" role="status">Cargando mapa…</div>
+      {/if}
+    </svelte:boundary>
   {/if}
   {#if mobile && canExpand && fullscreen}
     <button class="map-toggle glass" class:back={fullscreen} bind:this={toggle} aria-expanded={fullscreen} onclick={() => setFull(!fullscreen)}>

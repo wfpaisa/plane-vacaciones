@@ -21,6 +21,7 @@
 </div>
 
 <style>
+  :global(body:has(dialog[open])) :global(#root) > .toasts { display: none; }
   .toasts {
     position: fixed;
     top: 1rem;

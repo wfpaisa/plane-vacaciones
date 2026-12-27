@@ -161,24 +161,31 @@
 <div class="expenses">
   {#if store.currentCurrency !== trip.currency}<p class="currency-note">Los importes se muestran en {store.currentCurrency}. Al editar, escriba el valor en {trip.currency}.</p>{/if}
   <section class="card overview rise">
-    <BudgetRing
-      total={trip.budget}
-      segments={byCategory.map((c) => ({ value: c.planned, color: c.color, label: c.label }))}
-      size={196}
-    >
-      {#if trip.budget}
-        <strong class="pct" class:over={left < 0}>{Math.round((planned / trip.budget) * 100)}%</strong>
-        <span class="muted">del presupuesto</span>
-      {:else}
-        <strong class="pct small">{money(planned)}</strong>
-        <span class="muted">en gastos registrados</span>
-      {/if}
-    </BudgetRing>
+    {#if store.expenses.length}
+      <BudgetRing
+        total={trip.budget}
+        segments={byCategory.map((c) => ({ value: c.planned, color: c.color, label: c.label }))}
+        size={196}
+      >
+        {#if trip.budget}
+          <strong class="pct" class:over={left < 0}>{Math.round((planned / trip.budget) * 100)}%</strong>
+          <span class="muted">del presupuesto</span>
+        {:else}
+          <strong class="pct small">{money(planned)}</strong>
+          <span class="muted">en gastos registrados</span>
+        {/if}
+      </BudgetRing>
+    {/if}
 
     <div class="figures">
       <div class="fig big">
         <span class="eyebrow">Presupuesto</span>
         {@render editable("total", trip.budget, "Presupuesto total")}
+        {#if !store.expenses.length}
+          <button class="btn primary first" onclick={() => (form = { initial: { status: "planeado" } })}>
+            <Icon name="add-01" /> Registrar primer gasto
+          </button>
+        {/if}
       </div>
       <div class="fig">
         <span class="eyebrow">Gastos registrados</span>
@@ -430,7 +437,10 @@
     }
   }
 
+  .first { margin-top: .5rem; align-self: start; }
   .figures {
+    min-width: 0;
+    overflow-wrap: anywhere;
     flex: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;

@@ -2,7 +2,20 @@
 const files = __FILES__;
 const cacheName = "vacaciones-shell-__VERSION__";
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files.map(path => new Request(path, {cache: "reload"})))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    const previous = (await caches.keys()).filter(key => key.startsWith("vacaciones-shell-") && key !== cacheName);
+    await Promise.all(files.map(async path => {
+      // Solo Vite garantiza nombres con hash en assets.
+      if (path.startsWith("/assets/")) {
+        for (const key of previous) {
+          const hit = await caches.match(path, { cacheName: key });
+          if (hit) return cache.put(path, hit);
+        }
+      }
+      await cache.add(new Request(path, { cache: "reload" }));
+    }));
+  })());
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {

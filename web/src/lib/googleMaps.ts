@@ -130,9 +130,9 @@ export class GoogleMap {
   flyTo(options: { center: Point; zoom: number; offset?: [number, number]; duration?: number }) {
     this.animate(offsetCamera({ center: position(options.center), zoom: options.zoom + 1 }, options.offset), options.duration);
   }
-  fitBounds(bounds: { getSouthWest(): { lng: number; lat: number }; getNorthEast(): { lng: number; lat: number } }, options: { padding: Padding; maxZoom: number; zoomOffset?: number; duration?: number }) {
-    const sw = bounds.getSouthWest();
-    const ne = bounds.getNorthEast();
+  fitBounds(bounds: google.maps.LatLngBounds, options: { padding: Padding; maxZoom: number; zoomOffset?: number; duration?: number }) {
+    const sw = bounds.getSouthWest().toJSON();
+    const ne = bounds.getNorthEast().toJSON();
     this.animate(boundsCamera(sw, ne, { width: this.container.clientWidth, height: this.container.clientHeight }, options.padding, options.maxZoom + 1, options.zoomOffset), options.duration);
   }
   getSource(source: string) {

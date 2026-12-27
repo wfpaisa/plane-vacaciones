@@ -9,7 +9,8 @@
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
-  import TripMap from "../components/TripMap.svelte";
+  import MapNotice from "../components/MapNotice.svelte";
+  import TripMap from "../components/ProviderMap.svelte";
   import { dayColor, PLACE_CATEGORIES, TRANSPORTS } from "../lib/catalog";
   import { dateRange, dayDate, plural, tripLength, weekDate } from "../lib/format";
   import { hasCoords } from "../lib/geo";
@@ -19,6 +20,8 @@
   import { theme } from "../lib/theme.svelte";
   import type { Place, Stop, Traveler, Trip } from "../lib/types";
   import { tripPath } from "../lib/router.svelte";
+
+  let unavailable = $state(false);
 
   let { token }: { token: string } = $props();
   type Shared = { trip: Trip; stops: Stop[]; travelers: Traveler[]; places: Place[] };
@@ -89,14 +92,14 @@
     if (!hasCoords(p)) return;
     focusStop = null;
     selected = selected === p.id ? null : p.id;
-    if (selected && mobile && !full) void setFull(true);
+    if (selected && mobile && !unavailable && !full) void setFull(true);
   }
 
   function showStop(s: Stop) {
     if (!hasCoords(s)) return;
     selected = null;
     focusStop = focusStop === s.id ? null : s.id;
-    if (focusStop && mobile && !full) void setFull(true);
+    if (focusStop && mobile && !unavailable && !full) void setFull(true);
   }
 
   // Al tocar un marcador, el lugar se marca en la lista y queda a la vista.
@@ -188,25 +191,29 @@
       {#if data.trip.notes}<p class="notes">{data.trip.notes}</p>{/if}
     </section>
 
-    <div class="layout" class:full role={full ? "dialog" : undefined} aria-modal={full ? true : undefined} aria-label={full ? "Mapa a pantalla completa" : undefined}>
-      <div class="map card">
-        <TripMap
-          places={data.places}
-          {legs}
-          {center}
-          {selected}
-          {focusStop}
-          {inset}
-          days={day === null ? null : [day]}
-          maxZoom={14}
-          onSelect={selectFromMap}
-          onSelectStop={selectStopFromMap}
-        />
-        <button type="button" class="expand glass" bind:this={fullButton} aria-pressed={full} onclick={() => setFull(!full)}>
-          <Icon name={full ? "arrow-shrink-02" : "arrow-expand-02"} size={16} />
-          {full ? "Salir" : "Pantalla completa"}
-        </button>
-      </div>
+    <div class="layout" class:unavailable class:full role={full ? "dialog" : undefined} aria-modal={full ? true : undefined} aria-label={full ? "Mapa a pantalla completa" : undefined}>
+      {#if unavailable}
+        <MapNotice retry={() => (unavailable = false)} />
+      {:else}
+        <div class="map card">
+          <TripMap standalone onUnavailable={() => { unavailable = true; if (full) void setFull(false); }}
+            places={data.places}
+            {legs}
+            {center}
+            {selected}
+            {focusStop}
+            {inset}
+            days={day === null ? null : [day]}
+            maxZoom={14}
+            onSelect={selectFromMap}
+            onSelectStop={selectStopFromMap}
+          />
+          <button type="button" class="expand glass" bind:this={fullButton} aria-pressed={full} onclick={() => setFull(!full)}>
+            <Icon name={full ? "arrow-shrink-02" : "arrow-expand-02"} size={16} />
+            {full ? "Salir" : "Pantalla completa"}
+          </button>
+        </div>
+      {/if}
 
       <div class="column">
         {#if full}
@@ -291,6 +298,7 @@
 {/if}
 
 <style>
+  .layout.unavailable { display: block; }
   .bar { position: sticky; top: 0; z-index: 600; display: flex; align-items: center; justify-content: space-between; height: var(--header-h); padding: 0 clamp(1rem, 2.5vw, 2rem); background: color-mix(in oklch, var(--canvas) 80%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-bottom: 1px solid var(--line); }
   .right { display: flex; align-items: center; gap: .5rem; }
   .readonly { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent-ink); font-size: .75rem; font-weight: 600; }

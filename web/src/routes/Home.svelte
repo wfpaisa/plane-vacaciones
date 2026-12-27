@@ -9,6 +9,7 @@
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
   import TripForm from "../components/TripForm.svelte";
+  import MapNotice from "../components/MapNotice.svelte";
   import TripMap from "../components/ProviderMap.svelte";
   import { countdown, dateRange, toDate, today, tripLength } from "../lib/format";
   import { errorText, pb } from "../lib/pb";
@@ -18,10 +19,13 @@
   import { toast } from "../lib/toast.svelte";
   import type { Stop, Traveler, Trip, TripDraft } from "../lib/types";
 
+  let unavailable = $state(false);
+
   let trips = $state<Trip[]>([]);
   let travelers = $state<Traveler[]>([]);
   let stops = $state<Stop[]>([]);
   let loading = $state(true);
+  let loadError = $state("");
   let creating = $state(false);
   let busy = $state(false);
   let active = $state<string | null>(null);
@@ -30,17 +34,19 @@
   let aiName = $state("");
 
   async function load() {
-    try {
-      [trips, travelers, stops] = await Promise.all([
-        pb.collection("trips").getFullList<Trip>({ sort: "start_date" }),
-        pb.collection("travelers").getFullList<Traveler>({ sort: "created" }),
-        pb.collection("stops").getFullList<Stop>({ sort: "position,created" }),
-      ]);
-    } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      loading = false;
-    }
+    loading = true;
+    loadError = "";
+    const [list, people, route] = await Promise.allSettled([
+      pb.collection("trips").getFullList<Trip>({ sort: "start_date" }),
+      pb.collection("travelers").getFullList<Traveler>({ sort: "created" }),
+      pb.collection("stops").getFullList<Stop>({ sort: "position,created" }),
+    ]);
+    if (list.status === "fulfilled") trips = list.value;
+    if (people.status === "fulfilled") travelers = people.value;
+    if (route.status === "fulfilled") stops = route.value;
+    if (list.status === "rejected") loadError = errorText(list.reason);
+    else if (people.status === "rejected" || route.status === "rejected") loadError = "Faltan datos de viajeros o rutas.";
+    loading = false;
   }
 
   load();
@@ -103,8 +109,9 @@
   }
 </script>
 
-<div class="stage" aria-hidden="true">
-  <TripMap
+{#if !unavailable}
+  <div class="stage" aria-hidden="true">
+    <TripMap onUnavailable={() => (unavailable = true)}
       places={[]}
       legs={currentLegs}
       center={null}
@@ -113,10 +120,10 @@
       maxZoom={10}
       inset={{ top: 160, right: 80, bottom: 330, left: 80 }}
     />
-</div>
-<div class="stage-veil"></div>
-
-<div class="home">
+  </div>
+  <div class="stage-veil"></div>
+{/if}
+<div class="home" class:unavailable>
   <header class="intro">
     <div>
       <p class="eyebrow">Viajes en familia</p>
@@ -129,11 +136,17 @@
     </div>
   </header>
 
+  {#if unavailable}<MapNotice retry={() => (unavailable = false)} />{/if}
+  {#if loadError}
+    <div class="load-error card" role="alert">
+      {loadError} <button class="btn sm" onclick={load}>Reintentar</button>
+    </div>
+  {/if}
   {#if loading}
     <div class="row">
       {#each [0, 1, 2] as i (i)}<div class="trip card skeleton"></div>{/each}
     </div>
-  {:else if !trips.length}
+  {:else if !trips.length && !loadError}
     <div class="empty card">
       <Icon name="route-01" size={26} />
       <h2>Aún no hay viajes</h2>
@@ -164,7 +177,7 @@
             {#if route.length}
               {#each route as s, j (s.id)}{#if j}<span class="arrow">→</span>{/if}<span>{s.name}</span>{/each}
             {:else}
-              Aún no hay ciudades en la ruta
+              {loadError ? "Ruta no disponible" : "Aún no hay ciudades en la ruta"}
             {/if}
           </p>
           <footer>
@@ -217,6 +230,8 @@
 </Modal>
 
 <style>
+  .load-error { padding: 1rem; }
+  .home.unavailable { justify-content: flex-start; gap: 1rem; }
   .home {
     position: relative;
     z-index: 2;

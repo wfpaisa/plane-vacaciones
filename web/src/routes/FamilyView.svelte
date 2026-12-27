@@ -18,6 +18,7 @@
   const money = (n: number) => store.money(n);
   const stats = $derived(new Map(balances(store.expenses, store.travelers).map((b) => [b.traveler.id, b])));
 
+  let expanded = $state<string | null>(null);
   let newName = $state("");
   let portraitTarget = $state<Traveler | null>(null);
   let portraitFile = $state<File | null>(null);
@@ -125,7 +126,7 @@
     <div class="grid">
       {#each store.travelers as t, i (t.id)}
         {@const b = stats.get(t.id)}
-        <article class="person card rise" style="--c: {t.color}; animation-delay: {i * 50}ms">
+        <article class="person card rise" class:expanded={expanded === t.id} style="--c: {t.color}; animation-delay: {i * 50}ms">
           <div class={t.portrait ? "portrait" : "portrait tinted-portrait"}>
             {#if t.portrait}
               <img src={pb.files.getURL(t, t.portrait, { thumb: "320x400" })} alt="Foto de {t.name}" />
@@ -133,6 +134,10 @@
               <img src={genericAvatarFor(t).src} alt="Avatar low poly de {t.name}" />
             {/if}
           </div>
+          <button class="summary" aria-expanded={expanded === t.id} onclick={() => (expanded = expanded === t.id ? null : t.id)}>
+            <span><strong>{t.name}</strong><small>Saldo {money(b?.net ?? 0)}</small></span>
+            <span>{expanded === t.id ? "Cerrar" : "Editar"}</span>
+          </button>
           <input
             class="name"
             value={t.name}
@@ -180,7 +185,15 @@
     </div>
   </section>
 
-  <TripDocuments {store} />
+  {#if store.status.documents === "ready"}
+    <TripDocuments {store} />
+  {:else if store.status.documents === "error"}
+    <div role="alert">No se pudieron cargar los documentos.
+      <button class="btn" onclick={() => store.ensure("documents")}>Reintentar</button>
+    </div>
+  {:else}
+    <p role="status">Cargando documentos…</p>
+  {/if}
 </div>
 
 <Modal open={!!portraitTarget} onClose={closePreview} title="Vista previa de la foto" eyebrow={portraitTarget?.name} width="28rem">
@@ -462,6 +475,37 @@
     color: var(--accent-ink);
   }
 
+  .summary { display: none; }
+  @media (max-width: 40rem) {
+    .grid { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+    article.person {
+      display: grid;
+      grid-template-columns: 3.25rem minmax(0, 1fr);
+      padding: .75rem;
+      gap: .75rem;
+    }
+    article.person > :not(.summary, .portrait) { grid-column: 1 / -1; }
+    article.person:not(.expanded) > :not(.summary, .portrait) { display: none; }
+    .portrait { aspect-ratio: 1; border-radius: 50%; }
+    .summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      background: transparent;
+      border: none;
+      text-align: left;
+      padding: .375rem 0;
+      cursor: pointer;
+      color: var(--ink);
+      font: inherit;
+      overflow-wrap: anywhere;
+    }
+    .summary small { display: block; color: var(--ink-soft); }
+    .summary span:last-child { font-size: .8125rem; font-weight: 550; }
+    .add { padding: .875rem; }
+    .plus { display: none; }
+  }
   @media (max-width: 60rem) {
     .remove {
       opacity: 1;

@@ -10,12 +10,14 @@
   El mapa base lo dibuja MapLibre con los colores de `lib/mapStyle.ts`.
 -->
 <script lang="ts">
+  import "maplibre-gl/dist/maplibre-gl.css";
+  import { oklchToRgb } from "../lib/mapColor";
   import { type GeoJSONSource, LngLatBounds, Map as MapGL, Marker, Popup } from "maplibre-gl";
   import { onMount, untrack } from "svelte";
 
   import { dayColor, PLACE_CATEGORIES, TRANSPORTS } from "../lib/catalog";
   import { hasCoords } from "../lib/geo";
-  import { applyPalette, oklchToRgb, SATELLITE_ATTRIBUTION, SATELLITE_TILES, STYLE_URL, useSpanishNames } from "../lib/mapStyle";
+  import { applyPalette, SATELLITE_ATTRIBUTION, SATELLITE_TILES, STYLE_URL, useSpanishNames } from "../lib/mapStyle";
   import type { Feature, FeatureCollection } from "geojson";
 
   import type { Leg } from "../lib/stops";
@@ -42,6 +44,8 @@
     inset = { top: 56, right: 56, bottom: 56, left: 56 },
     onSelect,
     onSelectStop,
+    onFailure,
+    onReady,
     onMapClick,
   }: {
     places: Place[];
@@ -65,6 +69,8 @@
     inset?: { top: number; right: number; bottom: number; left: number };
     onSelect?: (id: string) => void;
     onSelectStop?: (id: string) => void;
+    onFailure?: () => void;
+    onReady?: () => void;
     onMapClick?: (lat: number, lng: number) => void;
   } = $props();
 
@@ -256,6 +262,9 @@
       pitchWithRotate: false,
       touchPitch: false,
     });
+    m.on("error", () => {
+      if (!ready && !m.getStyle()) onFailure?.();
+    });
     m.touchZoomRotate.disableRotation();
     countryView = m.getZoom() <= 6;
     m.on("zoom", () => { countryView = m.getZoom() <= 6; });
@@ -282,7 +291,7 @@
       });
       m.addLayer({ id: "day-casing", type: "line", source: "days", layout: round, paint: { "line-color": INK, "line-width": 5, "line-opacity": 0.35 } });
       m.addLayer({ id: "day-line", type: "line", source: "days", layout: round, paint: { "line-color": ["get", "color"], "line-width": 2.5 } });
-      ready = true;
+      ready = true; onReady?.();
     });
 
     m.on("click", (e) => {

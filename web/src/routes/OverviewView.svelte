@@ -2,6 +2,7 @@
   El resumen del viaje de un vistazo: cifras, el plan día a día y el mapa.
 -->
 <script lang="ts">
+  import { placesByDay } from "../lib/placesByDay";
   import Icon from "../components/Icon.svelte";
   import { dayColor, EXPENSE_CATEGORIES, PLACE_CATEGORIES, TRANSPORTS } from "../lib/catalog";
   import { dayDate, shortDate, tripLength, weekDate } from "../lib/format";
@@ -12,6 +13,7 @@
 
   let { store }: { store: TripStore } = $props();
 
+  const byDay = $derived(placesByDay(store.places));
   const trip = $derived(store.trip!);
   const days = $derived(tripLength(trip.start_date, trip.end_date));
   const legs = $derived(schedule(store.stops));
@@ -23,7 +25,7 @@
   const plan = $derived(
     Array.from({ length: days }, (_, i) => {
       const d = i + 1;
-      return { day: d, items: store.places.filter((p) => p.day === d).sort((a, b) => a.position - b.position) };
+      return { day: d, items: byDay.get(d) ?? [] };
     }),
   );
 
@@ -163,7 +165,11 @@
     gap: 1rem;
   }
 
+  .stat .tag { white-space: normal; max-width: 100%; line-height: 1.35; }
+  .stat .tag::before { flex-shrink: 0; }
   .stat {
+    min-width: 0;
+    overflow-wrap: anywhere;
     position: relative;
     min-height: 9.5rem;
     display: flex;
@@ -422,6 +428,11 @@
     }
   }
 
+  @media (max-width: 40rem) {
+    .stat { padding: .875rem; }
+    .stat .big-num { font-size: clamp(1.625rem, 8vw, 2.5rem); }
+    .stat .big-num small { display: block; margin: .25rem 0 0; font-size: .8125rem; }
+  }
   @media (max-width: 60rem) {
     .stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));

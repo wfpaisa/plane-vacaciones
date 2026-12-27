@@ -4,12 +4,21 @@
  */
 import type { RecordSubscription, UnsubscribeFunc } from "pocketbase";
 
-import { pb } from "./pb";
+import { errorText, pb } from "./pb";
 import { compactMoney, formatMoney, fromInput, toDate } from "./format";
 import { getExchangeRate, type ExchangeRate } from "./exchange";
 import { totalNights } from "./stops";
 import type { ChecklistItem, Expense, Place, Stop, Traveler, Trip, TripDocument } from "./types";
 
+const collections = {
+  travelers: ["travelers", "created", "viajeros"],
+  stops: ["stops", "position,created", "paradas"],
+  places: ["places", "day,position,created", "lugares"],
+  expenses: ["expenses", "-date,-created", "gastos"],
+  checklist: ["checklist_items", "created", "tareas"],
+  documents: ["documents", "-created", "documentos"],
+} as const;
+export type Dataset = keyof typeof collections;
 type Item = { id: string };
 
 function apply<T extends Item>(list: T[], e: RecordSubscription<T>): T[] {
@@ -44,60 +53,83 @@ export class TripStore {
     this.id = id;
   }
 
+  #disposed = false;
+  #pending = new Map<Dataset, Promise<void>>();
+  status = $state<Partial<Record<Dataset, "loading" | "ready" | "error">>>({});
+
   async load() {
     this.loading = true;
     this.error = "";
-    const filter = pb.filter("trip = {:id}", { id: this.id });
     try {
-      const [trip, travelers, stops, places, expenses, checklist, documents] = await Promise.all([
-        pb.collection("trips").getOne<Trip>(this.id),
-        pb.collection("travelers").getFullList<Traveler>({ filter, sort: "created" }),
-        pb.collection("stops").getFullList<Stop>({ filter, sort: "position,created" }),
-        pb.collection("places").getFullList<Place>({ filter, sort: "day,position,created" }),
-        pb.collection("expenses").getFullList<Expense>({ filter, sort: "-date,-created" }),
-        pb.collection("checklist_items").getFullList<ChecklistItem>({ filter, sort: "created" }),
-        pb.collection("documents").getFullList<TripDocument>({ filter, sort: "-created" }),
-      ]);
+      const trip = await pb.collection("trips").getOne<Trip>(this.id);
+      if (this.#disposed) return;
       this.trip = trip;
-      this.travelers = travelers;
-      this.stops = stops;
-      this.places = places;
-      this.expenses = expenses;
-      this.checklist = checklist;
-      this.documents = documents;
       try {
         this.viewCurrency = localStorage.getItem(`vacaciones-moneda-${this.id}`) || trip.currency;
       } catch {
         this.viewCurrency = trip.currency;
       }
       void this.refreshRate();
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
-    } finally {
-      this.loading = false;
-    }
-    await this.#listen(filter);
-  }
-
-  async #listen(filter: string) {
-    const opts = { filter };
-    this.#unsubs = await Promise.all([
-      pb.collection("trips").subscribe<Trip>(this.id, (e) => {
+      this.#listen(pb.collection("trips").subscribe<Trip>(this.id, (e) => {
         const previous = this.trip;
         this.trip = e.action === "delete" ? null : e.record;
         if (previous?.currency !== this.trip?.currency || previous?.secondary_currency !== this.trip?.secondary_currency) void this.refreshRate();
-      }),
-      pb.collection("travelers").subscribe<Traveler>("*", (e) => (this.travelers = apply(this.travelers, e)), opts),
-      pb.collection("stops").subscribe<Stop>("*", (e) => (this.stops = apply(this.stops, e)), opts),
-      pb.collection("places").subscribe<Place>("*", (e) => (this.places = apply(this.places, e)), opts),
-      pb.collection("expenses").subscribe<Expense>("*", (e) => (this.expenses = apply(this.expenses, e)), opts),
-      pb.collection("checklist_items").subscribe<ChecklistItem>("*", (e) => (this.checklist = apply(this.checklist, e)), opts),
-      pb.collection("documents").subscribe<TripDocument>("*", (e) => (this.documents = apply(this.documents, e)), opts),
-    ]).catch(() => []);
+      }));
+    } catch (err) {
+      this.error = errorText(err);
+    } finally {
+      this.loading = false;
+    }
   }
 
+  label(key: Dataset) {
+    return collections[key][2];
+  }
+
+  ensure(key: Dataset) {
+    if (this.#disposed || this.status[key] === "ready") return Promise.resolve();
+    const pending = this.#pending.get(key);
+    if (pending) return pending;
+    this.status[key] = "loading";
+    const request = this.#fetch(key).finally(() => this.#pending.delete(key));
+    this.#pending.set(key, request);
+    return request;
+  }
+
+  async #fetch(key: Dataset) {
+    const [name, sort] = collections[key];
+    const filter = pb.filter("trip = {:id}", { id: this.id });
+    const collection = pb.collection(name);
+    try {
+      type Row = TripStore[typeof key][number];
+      const rows = await collection.getFullList<Row>({ filter, sort });
+      if (this.#disposed) return;
+      // La colección de lectura y su suscripción siempre usan la misma clave.
+      const data: Record<Dataset, Row[]> = this;
+      data[key] = rows;
+      this.status[key] = "ready";
+      this.#listen(collection.subscribe<Row>("*", e => {
+        if (!this.#disposed) data[key] = apply(data[key], e);
+      }, { filter }));
+    } catch {
+      this.status[key] = "error";
+    }
+  }
+
+  #listen(subscription: Promise<UnsubscribeFunc>) {
+    void subscription.then(off => {
+      if (this.#disposed) return off();
+      this.#unsubs.push(off);
+    }).catch(() => {
+      if (!this.#disposed) this.liveError = true;
+    });
+  }
+
+  liveError = $state(false);
+
   destroy() {
-    for (const off of this.#unsubs) off();
+    this.#disposed = true;
+    for (const off of this.#unsubs) void Promise.resolve(off()).catch(() => {});
     this.#unsubs = [];
   }
 

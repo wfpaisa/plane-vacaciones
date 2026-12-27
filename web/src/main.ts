@@ -1,5 +1,4 @@
 import "@fontsource-variable/outfit";
-import "maplibre-gl/dist/maplibre-gl.css";
 import "./styles/global.css";
 
 import { mount } from "svelte";

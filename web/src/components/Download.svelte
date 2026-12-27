@@ -13,6 +13,11 @@
     busy = true;
     const user = session.user?.id;
     try {
+      await store.ensure("checklist");
+      if (store.status.checklist !== "ready") {
+        message = "Falta el checklist. Vuelve a intentar la descarga.";
+        return;
+      }
       await Promise.race([
         navigator.serviceWorker.ready,
         new Promise((_, reject) => setTimeout(reject, 12000)),

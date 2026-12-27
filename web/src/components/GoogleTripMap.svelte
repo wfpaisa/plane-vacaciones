@@ -10,13 +10,12 @@
   Google Maps conserva las capas y controles del viaje.
 -->
 <script lang="ts">
-  import { LngLatBounds } from "maplibre-gl";
   import { GoogleMap as MapGL, GoogleMarker as Marker, GooglePopup as Popup } from "../lib/googleMaps";
   import { onMount, untrack } from "svelte";
 
   import { dayColor, PLACE_CATEGORIES, TRANSPORTS } from "../lib/catalog";
   import { hasCoords } from "../lib/geo";
-  import { oklchToRgb } from "../lib/mapStyle";
+  import { oklchToRgb } from "../lib/mapColor";
   import type { Feature } from "geojson";
 
   import type { Leg } from "../lib/stops";
@@ -44,6 +43,7 @@
     inset = { top: 56, right: 56, bottom: 56, left: 56 },
     onSelect,
     onSelectStop,
+    onReady,
     onMapClick,
   }: {
     places: Place[];
@@ -67,6 +67,7 @@
     inset?: { top: number; right: number; bottom: number; left: number };
     onSelect?: (id: string) => void;
     onSelectStop?: (id: string) => void;
+    onReady?: () => void;
     onMapClick?: (lat: number, lng: number) => void;
   } = $props();
 
@@ -114,7 +115,8 @@
   }
 
   function flyToBounds(points: Point[], zoom: number, offset = overviewZoomOffset) {
-    const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
+    const bounds = new google.maps.LatLngBounds();
+    for (const [lng, lat] of points) bounds.extend({ lng, lat });
     map?.fitBounds(bounds, { padding: padding(), maxZoom: gl(zoom), zoomOffset: offset, duration: flightDuration });
   }
 
@@ -218,7 +220,7 @@
       dark: theme.dark,
     });
     m.setBase(base === "sat", detail, theme.dark, mapColor);
-    m.on("load", () => { ready = true; });
+    m.on("load", () => { ready = true; onReady?.(); });
     m.on("click", (e) => {
       popup.remove();
       onMapClick?.(e.lngLat.lat, e.lngLat.lng);
