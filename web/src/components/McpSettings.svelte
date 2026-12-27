@@ -16,9 +16,10 @@
   let confirmRenew = $state(false);
   let reveal = $state(false);
   let copied = $state("");
-  type Client = "claude" | "json" | "manual";
-  let client = $state<Client>("claude");
+  type Client = "codex" | "claude" | "json" | "manual";
+  let client = $state<Client>("codex");
   const CLIENTS: { key: Client; label: string }[] = [
+    { key: "codex", label: "Codex" },
     { key: "claude", label: "Claude Code" },
     { key: "json", label: "Otro cliente" },
     { key: "manual", label: "URL y token" },
@@ -26,12 +27,15 @@
 
   const url = $derived(`${location.origin}${path}`);
   const shown = $derived(reveal ? token : token.slice(0, 8) + "•".repeat(16));
-  const command = (t: string) => `claude mcp add --transport http --scope user vacaciones ${url} --header "Authorization: Bearer ${t}"`;
+  const codex = $derived(`[mcp_servers.vacaciones]
+url = "${url}"
+bearer_token_env_var = "VACACIONES_MCP_TOKEN"`);
+  const command = (t: string) => `claude mcp add --transport http --scope local vacaciones ${url} --header "Authorization: Bearer ${t}"`;
   const config = (t: string) => JSON.stringify({ mcpServers: { vacaciones: { type: "http", url, headers: { Authorization: `Bearer ${t}` } } } }, null, 2);
 
   const ASK = "Antes de proponer nada, pregúntame desde qué ciudad salimos (lugar de origen) y guárdalo en el viaje; luego destino, fechas, presupuesto, moneda, viajeros y preferencias.";
   const allPrompt = `Conecta con Vacaciones y consulta get_context y list_trips. Ayúdame con mis viajes: puedes consultarlos, crear viajes nuevos y editar los existentes. Para un viaje nuevo: ${ASK} Propón la ruta desde el origen, noches por ciudad, transporte de ida y regreso, lugares por día, gastos estimados y checklist. Verifica coordenadas con search_locations y aclara qué es estimado. Elimina elementos solo si te lo pido.`;
-  const tripPrompt = $derived(trip ? `Conecta con Vacaciones y trabaja sobre el viaje «${trip.name}» (trip_id: ${trip.id}), que ya existe: no crees otro. Consulta get_context y get_trip. ${trip.origin ? `Salimos desde ${trip.origin}; confírmamelo.` : ASK} Completa o corrige el viaje: ruta desde el origen, noches por ciudad, transporte de ida y regreso, lugares por día, gastos estimados y checklist. Verifica coordenadas con search_locations y aclara qué es estimado. Elimina elementos solo si te lo pido.` : "");
+  const tripPrompt = $derived(trip ? `Conecta con Vacaciones y trabaja sobre el viaje «${trip.name}» (trip_id: ${trip.id}), que ya existe: no crees otro. Consulta get_context y llama a get_trip con {"trip_id":"${trip.id}"}. Si no tienes conexión MCP, indica qué falta y detente. ${trip.origin ? `Salimos desde ${trip.origin}; confírmamelo.` : ASK} Completa o corrige el viaje: ruta desde el origen, noches por ciudad, transporte de ida y regreso, lugares por día, gastos estimados y checklist. Verifica coordenadas con search_locations y aclara qué es estimado. Elimina elementos solo si te lo pido.` : "");
   let target = $state<"trip" | "all">("trip");
   const prompt = $derived(trip && target === "trip" ? tripPrompt : allPrompt);
 
@@ -108,7 +112,13 @@
               <button type="button" role="tab" aria-selected={client === c.key} onclick={() => (client = c.key)}>{c.label}</button>
             {/each}
           </div>
-          {#if client === "claude"}
+          {#if client === "codex"}
+            <p class="help">Elige el alcance antes de configurar. Para este proyecto usa .codex/config.toml en un proyecto de confianza. Para todos usa ~/.codex/config.toml. Si es ocasional, habilita la conexión solo cuando la necesites.</p>
+            <pre><code>{codex}</code></pre>
+            {@render copyButton("codex", codex, "Copiar configuración")}
+            <p class="help">Define VACACIONES_MCP_TOKEN con el token en el entorno que inicia Codex y reinicia el cliente. No pegues el secreto en el chat ni en el repositorio.</p>
+            {@render copyButton("token", token, "Copiar token")}
+          {:else if client === "claude"}
             <p class="help">Ejecuta este comando en tu terminal y abre una sesión nueva de Claude Code.</p>
             <pre><code>{command(shown)}</code></pre>
             {@render copyButton("command", command(token), "Copiar comando")}
@@ -134,7 +144,7 @@
           <div class="step-head"><span class="num">2</span><div><h3>Pídele lo que necesites</h3><p class="help">Copia este mensaje para empezar, o escríbele con tus palabras.</p></div></div>
           {#if trip}
             <div class="targets" role="group" aria-label="Sobre qué trabajará el agente">
-              <button type="button" class="chip" aria-pressed={target === "trip"} onclick={() => (target = "trip")}>Solo «{trip.name}»</button>
+              <button type="button" class="chip" aria-pressed={target === "trip"} onclick={() => (target = "trip")}>Enfocar en «{trip.name}»</button>
               <button type="button" class="chip" aria-pressed={target === "all"} onclick={() => (target = "all")}>Todos los viajes</button>
             </div>
           {/if}
@@ -206,7 +216,7 @@
   .step-head .help { margin-top: .125rem; }
   .steps > li > :not(.step-head) { margin-left: 2.5rem; }
 
-  .segmented { display: flex; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: var(--pill); background: var(--paper); }
+  .segmented { display: flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: var(--pill); background: var(--paper); }
   .segmented button { flex: 1; padding: .5rem .625rem; border: 0; border-radius: var(--pill); background: transparent; color: var(--ink-muted); font: 550 .8125rem var(--font); cursor: pointer; white-space: nowrap; }
   .segmented button[aria-selected="true"] { background: var(--pill-on); color: var(--pill-on-text); }
 

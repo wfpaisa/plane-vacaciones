@@ -145,3 +145,29 @@ Incluya `pb/pb_hooks/` y `pb/pb_migrations/` en el despliegue. Reinicie PocketBa
 Los respaldos incluyen las cuentas y los tokens del MCP: protégelos como `.env.production`.
 
 La primera ejecución crea `.env.production` (no versionado) con contraseñas nuevas para la familia y el administrador, y copia las claves de Google de `.env`. El script se niega a desplegar con las contraseñas del ejemplo. `./desplegar.sh --logs` muestra los registros.
+
+## Instalación en el celular y copias sin conexión
+
+La compilación de producción genera el manifiesto y el service worker. Se requiere HTTPS o localhost. En Android usa el menú de Chrome para instalar la aplicación. En Safari de iPhone elige Compartir → Añadir a pantalla de inicio.
+
+1. Abre la aplicación instalada con internet e inicia sesión allí.
+2. En cada viaje abre **Resumen → Instalar y usar sin conexión → Guardar sin conexión**. Espera la confirmación.
+3. Prueba en modo avión cerrando y abriendo la aplicación. También puedes consultar las copias desde **Viajes guardados** en el inicio.
+4. Tras editar el viaje, pulsa **Actualizar copia**. La copia es de solo lectura. Los mapas y archivos adjuntos requieren internet.
+
+La copia incluye datos privados como gastos, nombres y notas en el almacenamiento del navegador del dispositivo. Usa un dispositivo de confianza. Se elimina al cerrar o invalidar la sesión y puede perderse si el navegador libera espacio. Comprueba la sesión y la copia antes de salir. La caché del service worker solo contiene archivos estáticos y la página de inicio.
+
+## Conectar Codex
+
+En **Agente IA → Codex** está la configuración para el dominio actual. Elige el alcance antes de registrar el servidor. Para uso ocasional puedes pasar la configuración solo al proceso de Codex desde Bash con el siguiente comando, después de activar el acceso de la cuenta. El token se introduce sin eco.
+
+```bash
+(
+  read -rsp 'Token MCP: ' VACACIONES_MCP_TOKEN
+  export VACACIONES_MCP_TOKEN
+  codex -c 'mcp_servers.vacaciones.url="https://vacaciones.wfelipe.com/api/vacaciones/mcp"' \
+        -c 'mcp_servers.vacaciones.bearer_token_env_var="VACACIONES_MCP_TOKEN"'
+)
+```
+
+El enlace de la web identifica el viaje pero no autentica al agente. Comprueba primero `get_context` y luego `get_trip` con el identificador entre `#/viaje/` y `/resumen`. Si recibes 401 revisa el token y la activación de la cuenta. La autorización cubre todos los viajes. Desactívala en el panel cuando termines.

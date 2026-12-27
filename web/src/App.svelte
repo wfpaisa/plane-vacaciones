@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Offline from "./routes/Offline.svelte";
+  let offline = $state(!navigator.onLine || location.hash === "#/guardados");
   import AccountSettings from "./components/AccountSettings.svelte";
   import McpSettings from "./components/McpSettings.svelte";
   import Modal from "./components/Modal.svelte";
@@ -18,12 +20,15 @@
 
 </script>
 
+<svelte:window onoffline={() => offline = true} onhashchange={() => offline = !navigator.onLine || location.hash === "#/guardados"} />
 {#if router.route.page === "shared"}
   <SharedTrip token={router.route.token} />
 {:else if !session.ready}
   <p role="status">Comprobando sesión…</p>
 {:else if !session.user}
   <Login />
+{:else if offline}
+  {#key session.user.id}<Offline user={session.user.id} id={router.route.page === "trip" ? router.route.id : undefined} />{/key}
 {:else}
   <TopBar store={activeTrip} />
   <main>

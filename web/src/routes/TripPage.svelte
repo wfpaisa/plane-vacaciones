@@ -3,6 +3,7 @@
   secciones (resumen, lugares y mapa, gastos y familia).
 -->
 <script lang="ts">
+  import Download from "../components/Download.svelte";
   import { onDestroy, onMount } from "svelte";
 
   import Avatar from "../components/Avatar.svelte";
@@ -126,6 +127,7 @@
     <h2>No encontramos este viaje</h2>
     <p class="muted">{store.error || "Es posible que el viaje se haya borrado."}</p>
     <a class="btn" href="#/">Volver a los viajes</a>
+    <a class="btn" href="#/guardados">Ver copias guardadas</a>
   </div>
 {:else}
   {#if !ownMap}
@@ -185,6 +187,7 @@
     </header>
 
     <div class="content">
+      {#if section === "resumen"}<Download {store} />{/if}
       {#if empty && section === "resumen"}
         <div class="ai-empty card">
           <Icon name="ai-magic" size={22} />

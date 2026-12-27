@@ -1,3 +1,4 @@
+import { saveCopies } from "./offline";
 import { pb, validateSession } from "./pb";
 import { accountPanel } from "./account.svelte";
 import { mcpPanel } from "./mcpPanel.svelte";
@@ -8,6 +9,9 @@ class Session {
 
   constructor() {
     pb.authStore.onChange(() => {
+      if (this.user && this.user.id !== pb.authStore.record?.id) {
+        try { saveCopies(this.user.id, []); } catch {}
+      }
       this.user = pb.authStore.record;
       if (!this.user) {
         accountPanel.open = false;

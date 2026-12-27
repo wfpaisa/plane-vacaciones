@@ -3,6 +3,8 @@
   vidrio; la elegida dibuja su recorrido en el mapa de fondo.
 -->
 <script lang="ts">
+  import { copies } from "../lib/offline";
+  import { session } from "../lib/session.svelte";
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
@@ -119,6 +121,7 @@
     <div>
       <p class="eyebrow">Viajes en familia</p>
       <h1>¿A dónde vamos ahora?</h1>
+      {#if session.user && copies(session.user.id).length}<a class="btn sm" href="#/guardados">Viajes guardados</a>{/if}
     </div>
     <div class="intro-actions">
       <span class="count chip" aria-pressed="true">Viajes ({trips.length})</span>
