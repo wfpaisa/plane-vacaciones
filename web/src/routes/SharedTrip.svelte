@@ -381,6 +381,7 @@
   .note { font-size: .8125rem; line-height: 1.5; color: var(--ink-soft); white-space: pre-line; }
 
   @media (max-width: 60rem) {
+    .bar { background: var(--canvas); }
     .layout { grid-template-columns: 1fr; }
     .map { position: relative; top: 0; height: 22rem; min-height: 0; }
     .places, .empty { padding-left: 0; }

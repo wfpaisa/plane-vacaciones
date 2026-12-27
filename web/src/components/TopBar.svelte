@@ -98,6 +98,15 @@
 
   .topbar.trip-map::before { display: none; }
 
+  @media (max-width: 60rem) {
+    .topbar::before { display: none; }
+    .topbar {
+      background: var(--canvas);
+      box-shadow: 0 1px 0 var(--line);
+      pointer-events: auto;
+    }
+  }
+
   .home {
     text-decoration: none;
   }
